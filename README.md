@@ -7,7 +7,7 @@ Mostre no seu perfil do GitHub como você distribuiu seu tempo entre editores, l
 ## Instalação
 
 1. Abra seu repositório público de perfil (por exemplo, `ana/ana`). Em `README.md`, adicione os dois comentários abaixo no ponto em que as métricas devem aparecer. Mantenha somente um par.
-2. Copie [o workflow de perfil](examples/perfil.yml) para `.github/workflows/wakatime.yml` no seu repositório. Ele usa a versão do gerador em `main`. Para escolher quando atualizar a Action, substitua `@main` pelo SHA do commit desejado.
+2. Copie [o workflow de perfil](examples/perfil.yml) para `.github/workflows/wakatime.yml` no seu repositório. O exemplo fixa a Action em um commit. Quando quiser atualizar, troque esse SHA pela revisão que deseja usar.
 3. Se seu nome no WakaTime for diferente do seu usuário no GitHub, crie a variável de repositório `WAKATIME_USERNAME` em **Settings → Secrets and variables → Actions → Variables**. Use um perfil com [estatísticas públicas do WakaTime](https://wakatime.com/settings/profile).
 4. Envie as alterações à branch padrão. Em **Actions → Métricas do WakaTime → Run workflow**, selecione essa branch para a primeira execução. Depois, o workflow roda diariamente às 21h05 UTC (18h05 em São Paulo).
 

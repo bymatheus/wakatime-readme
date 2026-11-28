@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: bymatheus/wakatime-readme@main
+      - uses: bymatheus/wakatime-readme@2a879b566083d8fee8e7fddd77eb1bdd17aceac8
         with:
           username: ${{ vars.WAKATIME_USERNAME || github.repository_owner }}
           publish: 'true'
