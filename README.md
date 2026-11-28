@@ -1,100 +1,37 @@
-![wakatime-readme](https://socialify.git.ci/bymatheus/wakatime-readme/image?description=1&descriptionEditable=M%C3%A9tricas%20semanais%20do%20Wakatime%20no%20seu%20README%20de%20perfil.&font=KoHo&forks=1&language=1&owner=1&pattern=Signal&stargazers=1&theme=Dark)
+# WakaTime README
 
-[WakaTime](https://wakatime.com) Metricas semanais do Wakatime no README do seu perfil. <br>
-Inspirado no [projeto](https://github.com/athul/waka-readme) feito em Python do [Athul](https://github.com/athul).
-___
+Publique no seu perfil do GitHub um resumo dos **últimos sete dias** de atividade no WakaTime. O gerador é escrito em PHP e combina sua apresentação em Markdown com quatro blocos de métricas: editores, linguagens, sistemas operacionais e categorias. O GitHub Actions atualiza o resultado diariamente.
 
-# Suas métricas atualizadas diariamente.
-Este script usa a API do WAKATIME para atualizar seu readme diariamente com suas métricas de desenvolvimento.
+[Baixar o projeto em ZIP](https://github.com/bymatheus/wakatime-readme/archive/refs/heads/main.zip) · [Ver no perfil do autor](https://github.com/bymatheus)
 
-___
+## Instalação
 
-## Como funciona
+1. Use o repositório público de perfil do GitHub, com o mesmo nome do seu usuário. Por exemplo, a conta `ana` usa `ana/ana`. O fluxo incluído publica na branch `main`.
+2. Configure o [WakaTime](https://wakatime.com/) no seu editor. O gerador consulta a API pública pelo nome de usuário. Confira se o [endpoint de estatísticas](https://wakatime.com/developers#stats) retorna os dados que você quer exibir sem pedir autenticação.
+3. Extraia o ZIP em uma pasta separada. Leve para o repositório do seu perfil os diretórios `app/`, `markdown/`, o arquivo `.github/workflows/php.yml` e os arquivos `cron.php`, `composer.json` e `composer.lock`. Se já usa Composer ou tem um workflow com esse nome, incorpore as configurações aos arquivos existentes para preservar seu projeto.
+4. Em `cron.php`, troque `@bymatheus` pelo seu usuário **do WakaTime**. Por exemplo, para a usuária `ana`, a linha fica `$search = new SearchEngine('@ana');`.
+5. Coloque sua apresentação em `markdown/TOP.md` e seus links de contato em `markdown/BOTTOM.md`. Se já tem um README de perfil, aproveite seu texto nesses dois arquivos antes da primeira execução. O gerador reconstrói o `README.md` da raiz a cada atualização.
 
-### 1. Wakatime
-Você precisa criar uma conta no wakatime <br>
-[Clique aqui para cria-la.](https://wakatime.com) 
+## Conferir antes de publicar
 
-### 2. Download
-Clone ou baixe este projeto e cole dentro do repositório do seu perfil <nickname/nickname>.
+Na raiz do repositório, com PHP 8.1 ou superior e Composer instalados, execute:
 
-### 3. Customizando o readme com seus dados
-- Dentro da estrutura do projeto você vai entrar o diretorio **markdown**;  
-- No diretório, você vai encontrar dois arquivos *.md*;
-- TOP.md e BOTTOM.md.
-<br><br>
-- O seu README.md vai ser separado em três partes; 
-- O TOP.md, responsável pela parte de cima do seu README;
-- O meio, criado com as métricas do WAKATIME;
-- E o BOTTOM.md, finalizando o arquivo README.md.<br>
-
-> Ambos arquivos dentro do diretório MARKDOWN foram criados para você customizar o seu README.md
-
-> Lembre-se de não editar o README.md que se encontra na raiz do repositório, todo o conteúdo será deletado a cada atualização e sobreposto com os dados do ./markdown/TOP e ./markdown/BOTTOM
-
-### 4. Inserindo seu nick no WAKATIME
-- No arquivo **cron.php** você vai encontrar um objeto sendo instânciado e um atributo sendo enviado como parâmetro para o construtor do objeto;
-- Esse atributo se trata do NICKNAME do WAKATIME;
-- Você precisa alterar o atributo para seu NICKNAME do WAKATIME.
-
-```php
-use MplusC\WakatimeReadme\SearchEngine;
-
-require 'vendor/autoload.php';
-
-$search = new SearchEngine('@SeuNickname');
-$search->process();
+```sh
+composer install
+php cron.php
+git diff -- README.md
 ```
 
-### 5. Commitando
-Você pode escolher entre commitar o README já atualizado ou esperar que a action do GitHub o faça. <br>
+Abra o `README.md` gerado para conferir a apresentação, as métricas e o rodapé. Se esse for o primeiro README do seu perfil, o arquivo aparecerá como novo no Git.
 
-#### Caso queira enviar atualizado, você precisa ter o *PHP 8* e o *COMPOSER* instalados na sua maquina, e rodar os seguintes comandos no terminal.
-```composer
-composer update
-composer semanal-update 
-```
+## Ativar as atualizações diárias
 
-#### Caso queira aguardar o cron job ser rodado 
-```git 
-git add .
-git commit -m "Sua mensagem de commit"
-git push origin main
-```
+Envie os arquivos configurados para a `main` e habilite o GitHub Actions no repositório. No arquivo `.github/workflows/php.yml`, adicione `permissions: { contents: write }` ao job `build`, no mesmo nível de `runs-on`, se o token do seu repositório for somente leitura. As regras da `main` precisam permitir o push desse workflow. Para testar a primeira publicação, abra **Actions → PHP Composer → Run workflow** e selecione `main`.
 
->O cron job está agendado para rodar todos os dias as 21:30 UTC (00:30 CET-3) 
+O agendamento em `.github/workflows/php.yml` é `5 21 * * *` (21h05 UTC, 18h05 em São Paulo). Quando o conteúdo muda, a automação publica o novo README. Quando os dados se repetem, ela termina sem criar outro commit.
 
-### Alterando o cron job
-Caso queira editar a action:
+## Exemplo gerado com os dados do autor
 
-- Na pasta .github/workflows você encontrará o arquivo php.yml
-- Basta alterar a hora que gostaria que o cron fosse rodado
-- [Auxilio para criar um cron job](https://crontab.guru)
-
-```yml
-name: PHP Composer
-
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "5 21 * * *"
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-
-      - name: Update composer
-        run: composer update
-
-      - name: Update stats
-        run: composer semanal-update
-```
-
-### Pronto, seu readme sempre atualizado com suas métricas, essas são as minhas:
-
-___
 ```text
 💡 Editor
 
@@ -152,3 +89,7 @@ Browsing                 3 hrs 42 mins       █░░░░░░░░░░�
 Code Reviewing           1 hr 54 mins        █░░░░░░░░░░░░░░░░░░░░░░░░      2.34%
 Writing Docs             0 secs              ░░░░░░░░░░░░░░░░░░░░░░░░░      0.02%
 ```
+
+---
+
+Criado por [Matheus Camargo](https://github.com/bymatheus), com inspiração no [waka-readme de Athul](https://github.com/athul/waka-readme).
