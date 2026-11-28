@@ -1,0 +1,21 @@
+name: WakaTime README
+description: Atualiza o bloco de métricas no README de um perfil do GitHub.
+inputs:
+  username:
+    description: Usuário público do WakaTime
+    required: true
+  publish:
+    description: Cria commit e faz push do README quando ele muda
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Gerar métricas
+      shell: bash
+      env:
+        WAKATIME_USERNAME: ${{ inputs.username }}
+      run: php "$GITHUB_ACTION_PATH/cron.php"
+    - name: Publicar README
+      if: inputs.publish == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/publish.sh"

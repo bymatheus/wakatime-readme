@@ -9,18 +9,18 @@
         }
     ],
     "require": {
-        "guzzlehttp/guzzle": "^7.2"
+        "php": ">=8.1",
+        "ext-curl": "*"
     },
-    "autoload" : {
+    "autoload": {
         "psr-4": {
             "MplusC\\WakatimeReadme\\": "app/"
         }
     },
     "scripts": {
         "semanal-update": [
-            "php cron.php",
-            "git add -- README.md",
-            "if ! git diff --quiet HEAD -- README.md; then git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --only -m 'Atualiza métricas do README' -- README.md && git push origin main; fi"
+            "@php cron.php",
+            "bash scripts/publish.sh"
         ]
     }
 }

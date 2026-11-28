@@ -1,8 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use MplusC\WakatimeReadme\SearchEngine;
 
-require 'vendor/autoload.php';
+require __DIR__ . '/app/SearchEngine.php';
 
-$search = new SearchEngine('@bymatheus');
-$search->process();
+try {
+    $username = getenv('WAKATIME_USERNAME') ?: getenv('GITHUB_REPOSITORY_OWNER') ?: '';
+    (new SearchEngine($username))->process();
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

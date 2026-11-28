@@ -1,19 +1,28 @@
-name: PHP Composer
+name: Prévia do WakaTime
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "5 21 * * *"
+    inputs:
+      username:
+        description: Usuário do WakaTime para a prévia
+        required: false
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  previa:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
-    - uses: actions/checkout@v2
-
-    - name: Update composer
-      run: composer update
-
-    - name: Update stats
-      run: composer semanal-update
-      
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validar a geração do README
+        run: php tests/metrics.php
+      - uses: ./
+        with:
+          username: ${{ inputs.username || vars.WAKATIME_USERNAME || github.repository_owner }}
+      - name: Mostrar resultado
+        run: sed -n '/^<!-- wakatime:start -->$/,/^<!-- wakatime:end -->$/p' README.md >> "$GITHUB_STEP_SUMMARY"

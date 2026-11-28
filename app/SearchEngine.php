@@ -1,233 +1,154 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MplusC\WakatimeReadme;
 
-use GuzzleHttp\Client;
-use stdClass;
+use RuntimeException;
+use UnexpectedValueException;
 
 class SearchEngine
 {
-    /**
-     * SearchEngine constructor.
-     * @param string $username
-     * @param string $range
-     * @param string $baseUrl
-     * @param array|null $apiReturn
-     * @param int|null $apiHttpStatus
-     * @param array|null $newContent
-     */
-    public function __construct(
-        private string          $username,
-        private string          $range = 'last_7_days',
-        private string          $baseUrl = 'https://wakatime.com/api/v1/users',
+    private const SECTIONS = [
+        'editors' => '💡 Editores',
+        'languages' => '💬 Linguagens',
+        'operating_systems' => '💻 Sistemas operacionais',
+        'categories' => '📦 Categorias',
+    ];
 
-        private null|array      $apiReturn = null,
-        private null|int        $apiHttpStatus = null,
-        private null|array      $newContent = null
+    private const START = '<!-- wakatime:start -->';
+    private const END = '<!-- wakatime:end -->';
+
+    public function __construct(
+        private string $username,
+        private string $range = 'last_7_days',
+        private string $baseUrl = 'https://wakatime.com/api/v1/users'
     ) {}
 
     public function process(): void
     {
-        $this
-            ->research();
+        $user = ltrim(trim($this->username), '@');
+        if ($user === '') {
+            throw new RuntimeException('Configure WAKATIME_USERNAME com seu usuário do WakaTime.');
+        }
+        $url = rtrim($this->baseUrl, '/') . '/@' . rawurlencode($user) . '/stats/' . rawurlencode($this->range);
+        $request = curl_init($url);
+        curl_setopt_array($request, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_HTTPHEADER => ['Accept: application/json'],
+            CURLOPT_USERAGENT => 'wakatime-readme',
+        ]);
+        $json = curl_exec($request);
+        if ($json === false) {
+            throw new RuntimeException('Falha ao consultar o WakaTime: ' . curl_error($request));
+        }
+        $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+        if ($status !== 200) {
+            throw new RuntimeException("WakaTime retornou HTTP $status. Confira o usuário e a visibilidade das estatísticas.");
+        }
+        $this->updateFromJson($json);
+    }
 
-        if ($this->apiHttpStatus !== 200) {
+    public function updateFromJson(string $json): void
+    {
+        $metrics = $this->formatMetrics($json);
+        $current = is_file('README.md') ? $this->read('README.md') : '';
+        $next = $this->composeReadme($current, $metrics);
+        if ($current === $next) {
+            echo "Métricas sem alterações.\n";
             return;
         }
-
-        $this
-            ->updateReadme();
+        $this->writeReadme($next);
+        echo "README atualizado.\n";
     }
 
-    private function research(): void
+    private function formatMetrics(string $json): string
     {
-        $client = new Client([
-            'base_uri' => 'https://wakatime.com'
-        ]);
+        $response = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $blocks = [];
+        foreach (self::SECTIONS as $key => $label) {
+            $rows = $response['data'][$key] ?? null;
+            if ($rows === null) {
+                continue;
+            }
+            if (!is_array($rows) || !array_is_list($rows)) {
+                throw new UnexpectedValueException("Formato inesperado no grupo $key.");
+            }
+            $lines = [$label, ''];
+            foreach ($rows as $row) {
+                $percent = $row['percent'] ?? null;
+                if (!is_string($row['name'] ?? null) || !is_string($row['text'] ?? null)
+                    || !is_numeric($percent) || $percent < 0 || $percent > 100) {
+                    throw new UnexpectedValueException("Métrica inválida no grupo $key.");
+                }
+                $blocksFilled = (int) round($percent / 4);
+                $bar = str_repeat('█', $blocksFilled) . str_repeat('░', 25 - $blocksFilled);
+                $name = preg_replace('/[[:cntrl:]`]+/u', ' ', $row['name']);
+                $time = preg_replace('/[[:cntrl:]`]+/u', ' ', $row['text']);
+                $lines[] = sprintf('%-25s %-16s %s %6s%%', $name, $time, $bar, $percent);
+            }
+            if (!$rows) {
+                $lines[] = 'Sem atividade no período.';
+            }
+            $blocks[] = "```text\n" . implode("\n", $lines) . "\n```";
+        }
+        if (!$blocks) {
+            throw new UnexpectedValueException('O WakaTime não retornou nenhum grupo de métricas disponível.');
+        }
 
-        $response = $client
-            ->request(
-                "GET",
-                "/api/v1/users/{$this->username}/stats/{$this->range}"
-            );
+        return implode("\n\n", $blocks);
+    }
 
-        $this->apiHttpStatus = $response->getStatusCode();
+    private function composeReadme(string $current, string $metrics): string
+    {
+        // Reconheça apenas comentários em suas próprias linhas.
+        $pattern = '/^(<!-- wakatime:(?:start|end) -->)(?=\r?$)/m';
+        preg_match_all($pattern, $current, $matches, PREG_OFFSET_CAPTURE);
+        $markers = $matches[0];
+        if ($markers) {
+            if (count($markers) !== 2 || $markers[0][0] !== self::START || $markers[1][0] !== self::END) {
+                throw new RuntimeException('Confira o par de marcadores wakatime:start e wakatime:end no README.');
+            }
+            $start = $markers[0][1] + strlen(self::START);
+            $end = $markers[1][1];
+            $eol = substr($current, $start, 2) === "\r\n" ? "\r\n" : "\n";
+            $insert = str_replace("\n", $eol, "\n\n$metrics\n\n");
+            return substr($current, 0, $start) . $insert . substr($current, $end);
+        }
+        if (!is_file('markdown/TOP.md') || !is_file('markdown/BOTTOM.md')) {
+            throw new RuntimeException('Adicione os marcadores ao README ou forneça markdown/TOP.md e markdown/BOTTOM.md.');
+        }
+        return rtrim($this->read('markdown/TOP.md')) . "\n\n$metrics\n" . $this->read('markdown/BOTTOM.md');
+    }
 
-        if ($this->apiHttpStatus === 200) {
-            $this->apiReturn = json_decode($response->getBody(), true);
+    private function writeReadme(string $next): void
+    {
+        // Mesmo diretório para que a troca do arquivo seja atômica.
+        $temp = tempnam('.', '.wakatime-');
+        if ($temp === false) {
+            throw new RuntimeException('Falha ao criar o arquivo temporário.');
+        }
+        try {
+            if (file_put_contents($temp, $next) !== strlen($next)
+                || !chmod($temp, is_file('README.md') ? fileperms('README.md') & 0777 : 0644)
+                || !rename($temp, 'README.md')) {
+                throw new RuntimeException('Falha ao gravar o README.');
+            }
+        } finally {
+            if (file_exists($temp)) {
+                unlink($temp);
+            }
         }
     }
 
-    private function updateReadme(): void
+    private function read(string $path): string
     {
-        $this
-            ->setTopReadme()
-            ->putEditor()
-            ->putLanguage()
-            ->putOS()
-            ->putCategories()
-            ->setBottomReadme();
-
-        file_put_contents(
-            'README.md',
-            $this->newContent
-        );
-    }
-
-    private function setTopReadme(): SearchEngine
-    {
-        $this->newContent = file('./markdown/TOP.md');
-        return $this;
-    }
-
-    private function putEditor(): SearchEngine
-    {
-        if (!array_key_exists('editors', $this->apiReturn['data'])) {
-            return $this;
+        $text = file_get_contents($path);
+        if ($text === false) {
+            throw new RuntimeException("Falha ao ler $path.");
         }
-
-        array_push(
-            $this->newContent,
-            "\n```text",
-            "\n💡 Editor",
-            "\n"
-        );
-
-        foreach ($this->apiReturn['data']['editors'] as $editor) {
-            array_push(
-                $this->newContent,
-                $this->makeArray($editor)
-            );
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```"
-        );
-
-        return $this;
-    }
-
-    private function putLanguage(): SearchEngine
-    {
-        if (!array_key_exists('editors', $this->apiReturn['data'])) {
-            return $this;
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```text",
-            "\n💬 Linguagem",
-            "\n"
-        );
-
-        foreach ($this->apiReturn['data']['languages'] as $laguage) {
-            array_push(
-                $this->newContent,
-                $this->makeArray($laguage)
-            );
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```"
-        );
-        return $this;
-    }
-
-    private function putOS(): SearchEngine
-    {
-        if (!array_key_exists('editors', $this->apiReturn['data'])) {
-            return $this;
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```text",
-            "\n💻 Sistema Operacional",
-            "\n"
-        );
-
-        foreach ($this->apiReturn['data']['operating_systems'] as $os) {
-            array_push(
-                $this->newContent,
-                $this->makeArray($os)
-            );
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```"
-        );
-        return $this;
-    }
-
-    private function putCategories(): SearchEngine
-    {
-        if (!array_key_exists('editors', $this->apiReturn['data'])) {
-            return $this;
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```text",
-            "\n📦 Categoria",
-            "\n"
-        );
-
-        foreach ($this->apiReturn['data']['categories'] as $categories) {
-            array_push(
-                $this->newContent,
-                $this->makeArray($categories)
-            );
-        }
-
-        array_push(
-            $this->newContent,
-            "\n```"
-        );
-        return $this;
-    }
-
-    private function setBottomReadme(): SearchEngine
-    {
-        array_push($this->newContent, "\n");
-
-        foreach (file('./markdown/BOTTOM.md') as $line) {
-            array_push(
-                $this->newContent,
-                $line
-            );
-        }
-
-        return $this;
-    }
-
-    private function generatePercentBar(float $percent)
-    {
-        $barQuantity = 25;
-        $numberOfEmptyBlocks = intval(round($barQuantity - ($barQuantity / 100 * $percent)));
-        $numberOfCompleteBlocks = intval(round($barQuantity-$numberOfEmptyBlocks));
-
-        $block = '';
-        for ($i = 1; $i <= $numberOfCompleteBlocks; $i++) {
-            $block .= '█';
-        }
-        for ($i = 1; $i <= $numberOfEmptyBlocks; $i++) {
-            $block .= '░';
-        }
-
-        return $block;
-    }
-
-    private function makeArray(array $data): string
-    {
-        $string = "\n";
-        $string .= str_pad($data['name'], 25);
-        $string .= str_pad($data['text'], 20);
-        $string .= $this->generatePercentBar($data['percent']);
-        $string .= str_pad($data['percent'], 10, ' ', STR_PAD_LEFT). '%';
-
-        return $string;
+        return $text;
     }
 }

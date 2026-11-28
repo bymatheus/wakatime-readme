@@ -1,4 +1,2 @@
 
----
-
-Criado por [Matheus Camargo](https://github.com/bymatheus), com inspiração no [waka-readme de Athul](https://github.com/athul/waka-readme).
+Métricas geradas com [WakaTime README](https://github.com/bymatheus/wakatime-readme).
